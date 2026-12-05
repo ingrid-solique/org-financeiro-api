@@ -37,6 +37,7 @@ public class FixedExpenseService {
         this.categoryRepository = categoryRepository;
     }
 
+    @Transactional(readOnly = true)
     public List<FixedExpenseResponse> findAll() {
         return fixedExpenseRepository.findAll().stream()
                 .map(this::toResponse)

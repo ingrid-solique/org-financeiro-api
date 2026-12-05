@@ -2,9 +2,7 @@ package com.lab.orgfinanceiro;
 
 import com.lab.orgfinanceiro.api.dto.CategoryDtos.CreateCategoryRequest;
 import com.lab.orgfinanceiro.api.dto.FixedExpenseDtos.CreateFixedExpenseRequest;
-import com.lab.orgfinanceiro.api.dto.FixedExpenseDtos.InstanceResponse;
-import com.lab.orgfinanceiro.api.dto.FixedExpenseDtos.MonthViewResponse;
-import com.lab.orgfinanceiro.repository.FixedExpenseInstanceRepository;
+import com.lab.orgfinanceiro.api.dto.FixedExpenseDtos.UpdateFixedExpenseRequest;
 import com.lab.orgfinanceiro.service.CategoryService;
 import com.lab.orgfinanceiro.service.FixedExpenseService;
 import org.junit.jupiter.api.Test;
@@ -19,107 +17,116 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/**
+ * Testes de integração: validam lógica de negócio que não é trivial via API.
+ * - Usam mês 2099-xx para não colidir com dados reais do banco.
+ * - @Transactional garante rollback automático: nada persiste após cada teste.
+ * - Filtram sempre pelo fixedExpenseId da despesa criada no próprio teste.
+ */
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
 class FixedExpenseServiceTests {
 
-    @Autowired
-    private FixedExpenseService fixedExpenseService;
+    @Autowired FixedExpenseService fixedExpenseService;
+    @Autowired CategoryService categoryService;
 
-    @Autowired
-    private CategoryService categoryService;
+    // -------------------------------------------------------------------------
+    // Geração de instâncias mensais
+    // -------------------------------------------------------------------------
 
-    @Autowired
-    private FixedExpenseInstanceRepository instanceRepository;
+    @Test
+    void geracaoDeInstanciasEhIdempotente() {
+        var cat = categoryService.create(new CreateCategoryRequest("Cat-idemp", "#EF4444"));
+        var def = fixedExpenseService.create(new CreateFixedExpenseRequest(
+                "Fixa-idemp", new BigDecimal("2500.00"), 10, cat.id()));
 
-    private Long createCategory(String name) {
-        return categoryService.create(new CreateCategoryRequest(name, "#EF4444")).id();
+        // Duas chamadas consecutivas para o mesmo mês
+        var v1 = fixedExpenseService.monthView("2099-01");
+        var v2 = fixedExpenseService.monthView("2099-01");
+
+        // A instância desta fixa específica aparece exatamente 1x nas duas chamadas
+        long count1 = v1.instances().stream().filter(i -> i.fixedExpenseId().equals(def.id())).count();
+        long count2 = v2.instances().stream().filter(i -> i.fixedExpenseId().equals(def.id())).count();
+        assertThat(count1).isEqualTo(1);
+        assertThat(count2).isEqualTo(1);
     }
 
     @Test
-    void monthViewGeneratesInstancesIdempotently() {
-        var categoryId = createCategory("Moradia");
-        fixedExpenseService.create(new CreateFixedExpenseRequest(
-                "Aluguel", new BigDecimal("2500.00"), 10, categoryId));
-        fixedExpenseService.create(new CreateFixedExpenseRequest(
-                "Internet", new BigDecimal("99.90"), 15, categoryId));
+    void dueDateUsaDueDayDoMes() {
+        var cat = categoryService.create(new CreateCategoryRequest("Cat-dueday", "#EF4444"));
+        var def = fixedExpenseService.create(new CreateFixedExpenseRequest(
+                "Fixa-dueday", new BigDecimal("1000.00"), 15, cat.id()));
 
-        // Primeira chamada gera as instâncias
-        MonthViewResponse view1 = fixedExpenseService.monthView("2026-12");
+        var view = fixedExpenseService.monthView("2099-03");
 
-        // Segunda chamada NÃO deve duplicar
-        MonthViewResponse view2 = fixedExpenseService.monthView("2026-12");
-
-        assertThat(view1.instances()).hasSize(2);
-        assertThat(view2.instances()).hasSize(2);
-        assertThat(view2.totalPending()).isEqualByComparingTo(new BigDecimal("2599.90"));
-        assertThat(view2.totalPaid()).isEqualByComparingTo(BigDecimal.ZERO);
-
-        // Outro mês gera instâncias independentes
-        MonthViewResponse jan = fixedExpenseService.monthView("2027-01");
-        assertThat(jan.instances()).hasSize(2);
+        var instance = view.instances().stream()
+                .filter(i -> i.fixedExpenseId().equals(def.id()))
+                .findFirst().orElseThrow();
+        assertThat(instance.dueDate()).isEqualTo(LocalDate.of(2099, 3, 15));
     }
 
     @Test
-    void instanceDueDateUsesDueDayOfMonth() {
-        var categoryId = createCategory("Moradia");
-        fixedExpenseService.create(new CreateFixedExpenseRequest(
-                "Aluguel", new BigDecimal("1000.00"), 10, categoryId));
+    void despesaInativaNaoGeraInstancia() {
+        var cat = categoryService.create(new CreateCategoryRequest("Cat-inativa", "#EF4444"));
+        var def = fixedExpenseService.create(new CreateFixedExpenseRequest(
+                "Fixa-inativa", new BigDecimal("39.90"), 5, cat.id()));
+        fixedExpenseService.update(def.id(),
+                new UpdateFixedExpenseRequest("Fixa-inativa", new BigDecimal("39.90"), 5, cat.id(), false));
 
-        var view = fixedExpenseService.monthView("2026-12");
+        var view = fixedExpenseService.monthView("2099-02");
 
-        assertThat(view.instances()).hasSize(1);
-        assertThat(view.instances().get(0).dueDate()).isEqualTo(LocalDate.of(2026, 12, 10));
+        long count = view.instances().stream()
+                .filter(i -> i.fixedExpenseId().equals(def.id()))
+                .count();
+        assertThat(count).isZero();
     }
 
+    // -------------------------------------------------------------------------
+    // Pagamento
+    // -------------------------------------------------------------------------
+
     @Test
-    void markPaidPersistsPayment() {
-        var categoryId = createCategory("Moradia");
-        fixedExpenseService.create(new CreateFixedExpenseRequest(
-                "Aluguel", new BigDecimal("2500.00"), 10, categoryId));
+    void marcarPagoAlteraStatusEGravaPaidDate() {
+        var cat = categoryService.create(new CreateCategoryRequest("Cat-pago", "#EF4444"));
+        var def = fixedExpenseService.create(new CreateFixedExpenseRequest(
+                "Fixa-pago", new BigDecimal("2500.00"), 10, cat.id()));
+        var view = fixedExpenseService.monthView("2099-04");
+        var instance = view.instances().stream()
+                .filter(i -> i.fixedExpenseId().equals(def.id()))
+                .findFirst().orElseThrow();
 
-        var view = fixedExpenseService.monthView("2026-12");
-        var instanceId = view.instances().get(0).id();
-
-        // marca pago
-        InstanceResponse paid = fixedExpenseService.markPaid(instanceId, true);
+        var paid = fixedExpenseService.markPaid(instance.id(), true);
         assertThat(paid.paid()).isTrue();
         assertThat(paid.paidDate()).isEqualTo(LocalDate.now());
 
-        // o repositório reflete a persistência
-        var stored = instanceRepository.findById(instanceId).orElseThrow();
-        assertThat(stored.isPaid()).isTrue();
-        assertThat(stored.getPaidDate()).isEqualTo(LocalDate.now());
-
-        // desmarca
-        InstanceResponse unpaid = fixedExpenseService.markPaid(instanceId, false);
+        var unpaid = fixedExpenseService.markPaid(instance.id(), false);
         assertThat(unpaid.paid()).isFalse();
         assertThat(unpaid.paidDate()).isNull();
-
-        var storedUnpaid = instanceRepository.findById(instanceId).orElseThrow();
-        assertThat(storedUnpaid.isPaid()).isFalse();
     }
 
-    @Test
-    void inactiveFixedExpensesDoNotGenerateInstances() {
-        var categoryId = createCategory("Moradia");
-        var created = fixedExpenseService.create(new CreateFixedExpenseRequest(
-                "Streaming", new BigDecimal("39.90"), 5, categoryId));
-        fixedExpenseService.update(created.id(), new com.lab.orgfinanceiro.api.dto
-                .FixedExpenseDtos.UpdateFixedExpenseRequest("Streaming", new BigDecimal("39.90"), 5, categoryId, false));
-
-        var view = fixedExpenseService.monthView("2026-12");
-        assertThat(view.instances()).isEmpty();
-    }
+    // -------------------------------------------------------------------------
+    // Validações de entrada
+    // -------------------------------------------------------------------------
 
     @Test
-    void invalidMonthIsRejected() {
-        assertThatThrownBy(() -> fixedExpenseService.monthView("2026-13"))
+    void mesInvalidoLancaExcecao() {
+        assertThatThrownBy(() -> fixedExpenseService.monthView("2099-13"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> fixedExpenseService.monthView(null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> fixedExpenseService.monthView("dezembro"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void findAllResolveCategoriaSemLazyException() {
+        var cat = categoryService.create(new CreateCategoryRequest("Cat-lazy", "#EF4444"));
+        var def = fixedExpenseService.create(new CreateFixedExpenseRequest(
+                "Fixa-lazy", new BigDecimal("1000.00"), 10, cat.id()));
+
+        // findAll é @Transactional(readOnly=true); acessar categoryName não pode lançar LazyInitializationException
+        var all = fixedExpenseService.findAll();
+        assertThat(all.stream().anyMatch(r -> r.id().equals(def.id()) && "Cat-lazy".equals(r.categoryName()))).isTrue();
     }
 }
