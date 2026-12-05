@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/orgfinanceiro}
+    username: ${DB_USER:orgfin}
+    password: ${DB_PASSWORD:orgfin}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
