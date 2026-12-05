@@ -28,6 +28,9 @@ public class SettingsService {
     public SettingsResponse update(UpdateSettingsRequest request) {
         var settings = load();
         settings.setInvoiceClosingDay(request.invoiceClosingDay());
+        if (request.invoiceDueDay() != null) {
+            settings.setInvoiceDueDay(request.invoiceDueDay());
+        }
         return toResponse(settings);
     }
 
@@ -58,6 +61,6 @@ public class SettingsService {
     }
 
     private SettingsResponse toResponse(Settings s) {
-        return new SettingsResponse(s.getInvoiceClosingDay());
+        return new SettingsResponse(s.getInvoiceClosingDay(), s.getInvoiceDueDay());
     }
 }

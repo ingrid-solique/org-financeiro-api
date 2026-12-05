@@ -19,9 +19,15 @@ public class Settings {
     @Column(name = "invoice_closing_day", nullable = false)
     private int invoiceClosingDay = 25;
 
+    @Column(name = "invoice_due_day", nullable = false)
+    private int invoiceDueDay = 10;
+
     protected Settings() {}
 
     public Long getId() { return id; }
+
+    public int getInvoiceDueDay() { return invoiceDueDay; }
+    public void setInvoiceDueDay(int invoiceDueDay) { this.invoiceDueDay = invoiceDueDay; }
 
     public int getInvoiceClosingDay() { return invoiceClosingDay; }
     public void setInvoiceClosingDay(int invoiceClosingDay) {

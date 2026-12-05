@@ -47,7 +47,9 @@ public final class VariableExpenseDtos {
             String installmentInfo,
             String competenceMonth,
             String paymentMonth,
-            String notes
+            String notes,
+            boolean paid,
+            LocalDate paidDate
     ) {}
 
     public record MonthViewMode(String mode) {

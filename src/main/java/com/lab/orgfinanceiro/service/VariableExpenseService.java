@@ -123,7 +123,7 @@ public class VariableExpenseService {
                 cat != null ? cat.getColor() : null,
                 v.getSource(), v.getInstallmentInfo(),
                 v.getCompetenceMonth(), v.getPaymentMonth(),
-                v.getNotes()
+                v.getNotes(), v.isPaid(), v.getPaidDate()
         );
     }
 }

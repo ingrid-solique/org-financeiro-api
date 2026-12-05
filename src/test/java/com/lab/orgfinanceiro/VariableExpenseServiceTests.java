@@ -39,7 +39,7 @@ class VariableExpenseServiceTests {
     @Test
     void compraAteFechamentoVaiParaMesSeguinte() {
         // closingDay = 25 (default), compra no dia 25 → pagamento em mês+1
-        settingsService.update(new UpdateSettingsRequest(25));
+        settingsService.update(new UpdateSettingsRequest(25, null));
         LocalDate compra = LocalDate.of(2099, 6, 25);
 
         String paymentMonth = settingsService.calculatePaymentMonth(compra);
@@ -50,7 +50,7 @@ class VariableExpenseServiceTests {
     @Test
     void compraAposFechwamentoVaiParaSubsequente() {
         // closingDay = 25, compra no dia 26 → fatura do mês seguinte → paga no subsequente
-        settingsService.update(new UpdateSettingsRequest(25));
+        settingsService.update(new UpdateSettingsRequest(25, null));
         LocalDate compra = LocalDate.of(2099, 6, 26);
 
         String paymentMonth = settingsService.calculatePaymentMonth(compra);
@@ -60,7 +60,7 @@ class VariableExpenseServiceTests {
 
     @Test
     void mudancaDoClosingDayEhRefletidaNoCalculo() {
-        settingsService.update(new UpdateSettingsRequest(10));
+        settingsService.update(new UpdateSettingsRequest(10, null));
         // dia 10 → pagamento mês+1; dia 11 → pagamento mês+2
         assertThat(settingsService.calculatePaymentMonth(LocalDate.of(2099, 3, 10))).isEqualTo("2099-04");
         assertThat(settingsService.calculatePaymentMonth(LocalDate.of(2099, 3, 11))).isEqualTo("2099-05");
@@ -72,7 +72,7 @@ class VariableExpenseServiceTests {
 
     @Test
     void criarDespesaCalculaCompetenceEPaymentMonth() {
-        settingsService.update(new UpdateSettingsRequest(25));
+        settingsService.update(new UpdateSettingsRequest(25, null));
         var req = new CreateVariableExpenseRequest(
                 LocalDate.of(2099, 11, 20), "Supermercado-test",
                 new BigDecimal("150.00"), null, null, null, null);
@@ -113,7 +113,7 @@ class VariableExpenseServiceTests {
 
     @Test
     void filtroPaymentRetornaSoDoMesCorreto() {
-        settingsService.update(new UpdateSettingsRequest(25));
+        settingsService.update(new UpdateSettingsRequest(25, null));
         // dia 20 de setembro → payment = outubro
         var req = new CreateVariableExpenseRequest(LocalDate.of(2099, 9, 20), "C-pay",
                 new BigDecimal("30.00"), null, null, null, null);

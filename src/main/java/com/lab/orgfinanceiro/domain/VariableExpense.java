@@ -55,6 +55,12 @@ public class VariableExpense {
     @Column(length = 300)
     private String notes;
 
+    @Column(nullable = false)
+    private boolean paid = false;
+
+    @Column(name = "paid_date")
+    private LocalDate paidDate;
+
     protected VariableExpense() {}
 
     public VariableExpense(LocalDate date, String description, BigDecimal amount,
@@ -89,4 +95,16 @@ public class VariableExpense {
     public void setImportBatchId(Long importBatchId) { this.importBatchId = importBatchId; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public boolean isPaid() { return paid; }
+    public LocalDate getPaidDate() { return paidDate; }
+
+    public void markPaid() {
+        this.paid = true;
+        this.paidDate = LocalDate.now();
+    }
+
+    public void markUnpaid() {
+        this.paid = false;
+        this.paidDate = null;
+    }
 }
