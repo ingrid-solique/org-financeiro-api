@@ -55,6 +55,9 @@ public class VariableExpense {
     @Column(length = 300)
     private String notes;
 
+    @Column(name = "external_id", length = 64)
+    private String externalId;
+
     @Column(nullable = false)
     private boolean paid = false;
 
@@ -95,6 +98,8 @@ public class VariableExpense {
     public void setImportBatchId(Long importBatchId) { this.importBatchId = importBatchId; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public String getExternalId() { return externalId; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
     public boolean isPaid() { return paid; }
     public LocalDate getPaidDate() { return paidDate; }
 
